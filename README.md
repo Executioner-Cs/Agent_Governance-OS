@@ -41,3 +41,282 @@ Every meaningful action should look like this:
 
 ```text
 Agent -> SDK -> Governance Check -> Tool Gateway -> Policy Check -> Tool -> Result Scan -> Trace/Audit
+```
+
+---
+
+## Running the project
+
+### Option A — Full stack with Docker
+
+```bash
+cd infra
+docker compose up -d --build
+```
+
+| Service | URL |
+|---|---|
+| Governance API | http://localhost:8000 |
+| Swagger UI (interactive docs) | http://localhost:8000/docs |
+| Redoc | http://localhost:8000/redoc |
+| Keycloak | http://localhost:8080 (admin / admin) |
+| Temporal UI | http://localhost:8088 |
+| MinIO Console | http://localhost:9001 (governance / governance123) |
+
+### Option B — Local dev (no Docker needed for the API)
+
+```bash
+# Start only infra
+cd infra && docker compose up -d postgres redis
+
+# Install and run the API
+cd ../apps/governance-api
+pip install -e ".[dev]"
+export GOVERNANCE_DATABASE_URL="sqlite+aiosqlite:///./governance.db"
+PYTHONPATH=src uvicorn governance_api.main:app --reload --port 8000
+```
+
+### Run tests
+
+```bash
+cd apps/governance-api
+PYTHONPATH=src python -m pytest tests/ -v
+```
+
+---
+
+## Interacting with the app
+
+All examples below use `curl`. You can also use the Swagger UI at **http://localhost:8000/docs**.
+
+### 1. Health check
+
+```bash
+curl http://localhost:8000/health
+```
+
+### 2. Register an agent
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/agents?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Research Agent",
+    "description": "Searches the web and summarises results",
+    "model_provider": "anthropic",
+    "model_name": "claude-opus-4-6",
+    "risk_tier": "low"
+  }' | jq .
+```
+
+Copy the returned `id` — you will use it as `AGENT_ID` below.
+
+### 3. Register a tool
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/tools?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "web_search",
+    "description": "Search the web",
+    "endpoint": "http://tool-gateway/tools/web_search"
+  }' | jq .
+```
+
+### 4. Bind the tool to the agent
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/tools/bindings?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "<AGENT_ID>",
+    "tool_id": "<TOOL_ID>"
+  }' | jq .
+```
+
+### 5. Create a policy — deny a sensitive tool
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/policies?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "block-email",
+    "description": "Prevent agents from sending email without approval",
+    "rules": [
+      {
+        "id": "no-email",
+        "conditions": {"tool_name": {"eq": "email_send"}},
+        "action": "deny",
+        "priority": 10
+      }
+    ]
+  }' | jq .
+```
+
+### 6. Call a tool through the governance gateway
+
+This is the core flow. The agent never calls tools directly — every call goes through here.
+
+```bash
+# Allowed call
+curl -s -X POST "http://localhost:8000/api/v1/gateway/tool-call" \
+  -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
+  -d '{
+    "tool_name": "web_search",
+    "input_data": {"query": "latest AI news"},
+    "agent_id": "<AGENT_ID>"
+  }' | jq .
+```
+
+```bash
+# Denied by policy
+curl -s -X POST "http://localhost:8000/api/v1/gateway/tool-call" \
+  -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
+  -d '{
+    "tool_name": "email_send",
+    "input_data": {"to": "user@example.com", "body": "Hello"},
+    "agent_id": "<AGENT_ID>"
+  }' | jq .
+# Returns 403 {"code": "policy_denied", ...}
+```
+
+### 7. Create a workflow run
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/workflows?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "<AGENT_ID>",
+    "trigger": {"user_message": "Summarise the latest AI research"}
+  }' | jq .
+```
+
+Then start it:
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/start?tenant_id=acme" | jq .
+```
+
+Pause, resume, or cancel:
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/pause?tenant_id=acme" | jq .
+curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/resume?tenant_id=acme" | jq .
+curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/cancel?tenant_id=acme" | jq .
+```
+
+### 8. Activate the kill switch
+
+Immediately suspends the agent, kills all active workflow runs, and creates an audit incident.
+
+```bash
+# Kill a single agent
+curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "scope": "agent",
+    "target_id": "<AGENT_ID>",
+    "reason": "Suspicious activity detected"
+  }' | jq .
+```
+
+```bash
+# Kill everything in a tenant
+curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches?tenant_id=acme" \
+  -H "Content-Type: application/json" \
+  -d '{"scope": "tenant", "reason": "Security incident"}' | jq .
+```
+
+After activating, any tool call from that agent returns `403 kill_switch_active`.
+
+Deactivate when safe:
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches/<SWITCH_ID>/deactivate?tenant_id=acme" | jq .
+```
+
+### 9. Query the audit log
+
+```bash
+# All events for a tenant
+curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme" | jq .
+
+# Events for a specific agent
+curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme&agent_id=<AGENT_ID>" | jq .
+
+# Only tool_call.denied events
+curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme&event_type=tool_call.denied" | jq .
+
+# Incidents (kill switch activations, policy violations)
+curl -s "http://localhost:8000/api/v1/audit/incidents?tenant_id=acme" | jq .
+```
+
+### 10. Use the Python SDK
+
+Install the SDK:
+
+```bash
+pip install -e packages/sdk-python
+```
+
+```python
+import asyncio
+from governance_sdk import GovernanceClient, PolicyDeniedError, KillSwitchActiveError
+
+async def main():
+    async with GovernanceClient(
+        base_url="http://localhost:8000",
+        api_key="<service-identity-key>",
+        tenant_id="acme",
+        agent_id="<AGENT_ID>",
+    ) as client:
+        # Check governance API is up
+        print("Reachable:", await client.ping())
+
+        # Call a tool — routes through the full governance pipeline
+        try:
+            result = await client.call_tool(
+                "web_search",
+                {"query": "latest AI research"}
+            )
+            print("Result:", result)
+        except PolicyDeniedError as e:
+            print("Blocked by policy:", e)
+        except KillSwitchActiveError as e:
+            print("Kill switch active:", e)
+
+asyncio.run(main())
+```
+
+---
+
+## Repo structure
+
+```text
+apps/
+  governance-api/      # FastAPI service — core governance logic
+  tool-gateway/        # Tool adapter service (planned)
+  workflow-worker/     # Temporal worker (planned)
+  audit-ingestor/      # High-throughput audit ingestion (planned)
+  admin-web/           # React admin console (planned)
+
+packages/
+  sdk-python/          # Python SDK for agents
+  sdk-typescript/      # TypeScript SDK (planned)
+
+infra/
+  docker-compose.yml   # Full local stack
+  keycloak/            # Identity provider config
+  openfga/             # Authorization model
+  opa/                 # Policy server
+  postgres/            # DB init
+
+policies/
+  rego/                # OPA Rego policies for tool call decisions
+
+docs/
+```
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full system design.
