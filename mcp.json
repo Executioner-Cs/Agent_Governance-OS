@@ -17,6 +17,13 @@
       "headers": {
         "Authorization": "Bearer ${env:GITHUB_MCP_PAT}"
       }
+    },
+    "senior-code-review": {
+      "command": "C:\\Users\\anony\\Desktop\\Others\\Studies\\Confidential\\Software Engineer\\Agent_Governance-OS\\mcp_server\\venv\\Scripts\\python.exe",
+      "args": [
+        "code_review_mcp_server.py"
+      ],
+      "workingDirectory": "C:\\Users\\anony\\Desktop\\Others\\Studies\\Confidential\\Software Engineer\\Agent_Governance-OS\\mcp_server"
     }
   }
 }

@@ -6,7 +6,6 @@ import {
 
 const T = DEFAULT_TENANT
 
-// ── Agents ───────────────────────────────────────────────────────────────────
 export const useAgents = () => useQuery({ queryKey: ['agents', T], queryFn: () => agentsApi.list(T), refetchInterval: 10000 })
 export const useAgent = (id: string) => useQuery({ queryKey: ['agent', T, id], queryFn: () => agentsApi.get(T, id), enabled: !!id })
 
@@ -31,7 +30,6 @@ export const useTerminateAgent = () => {
   return useMutation({ mutationFn: (id: string) => agentsApi.terminate(T, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['agents'] }) })
 }
 
-// ── Tools ────────────────────────────────────────────────────────────────────
 export const useTools = () => useQuery({ queryKey: ['tools', T], queryFn: () => toolsApi.list(T), refetchInterval: 15000 })
 export const useCreateTool = () => {
   const qc = useQueryClient()
@@ -43,7 +41,6 @@ export const useBindTool = () => {
 }
 export const useToolBindings = (agentId: string) => useQuery({ queryKey: ['bindings', T, agentId], queryFn: () => toolsApi.getBindings(T, agentId), enabled: !!agentId })
 
-// ── Policies ─────────────────────────────────────────────────────────────────
 export const usePolicies = () => useQuery({ queryKey: ['policies', T], queryFn: () => policiesApi.list(T), refetchInterval: 15000 })
 export const useCreatePolicy = () => {
   const qc = useQueryClient()
@@ -54,7 +51,6 @@ export const useDeletePolicy = () => {
   return useMutation({ mutationFn: (id: string) => policiesApi.delete(T, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['policies'] }) })
 }
 
-// ── Workflows ────────────────────────────────────────────────────────────────
 export const useWorkflows = () => useQuery({ queryKey: ['workflows', T], queryFn: () => workflowsApi.list(T), refetchInterval: 5000 })
 export const useCreateWorkflow = () => {
   const qc = useQueryClient()
@@ -68,12 +64,10 @@ export const useWorkflowAction = () => {
   })
 }
 
-// ── Audit ────────────────────────────────────────────────────────────────────
 export const useAuditEvents = (agentId?: string, eventType?: string) =>
   useQuery({ queryKey: ['audit-events', T, agentId, eventType], queryFn: () => auditApi.events(T, agentId, eventType), refetchInterval: 8000 })
 export const useIncidents = () => useQuery({ queryKey: ['incidents', T], queryFn: () => auditApi.incidents(T), refetchInterval: 8000 })
 
-// ── Admin / Kill Switch ───────────────────────────────────────────────────────
 export const useKillSwitches = (activeOnly = false) =>
   useQuery({ queryKey: ['kill-switches', T, activeOnly], queryFn: () => adminApi.listKillSwitches(T, activeOnly), refetchInterval: 5000 })
 
@@ -100,6 +94,5 @@ export const useDisableSandbox = () => {
   return useMutation({ mutationFn: (id: string) => adminApi.disableSandbox(T, id), onSuccess: () => qc.invalidateQueries({ queryKey: ['agents'] }) })
 }
 
-// ── Monitoring ───────────────────────────────────────────────────────────────
 export const useMonitoring = (windowHours = 48) =>
   useQuery({ queryKey: ['monitoring', T, windowHours], queryFn: () => monitoringApi.overview(T, windowHours), refetchInterval: 10000 })

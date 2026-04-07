@@ -47,15 +47,35 @@ Agent -> SDK -> Governance Check -> Tool Gateway -> Policy Check -> Tool -> Resu
 
 ## Running the project
 
-### Option A — Full stack with Docker
+### Option A — One command (Docker full stack, PowerShell)
 
-```bash
-cd infra
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action up
+```
+
+Useful commands:
+
+```powershell
+# Show status
+powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action status
+
+# Tail logs
+powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action logs
+
+# Stop everything
+powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action down
+```
+
+You can also run Compose directly:
+
+```powershell
+cd .\infra
 docker compose up -d --build
 ```
 
 | Service | URL |
 |---|---|
+| Admin Web | http://127.0.0.1:5173 |
 | Governance API | http://localhost:8000 |
 | Swagger UI (interactive docs) | http://localhost:8000/docs |
 | Redoc | http://localhost:8000/redoc |
@@ -63,18 +83,35 @@ docker compose up -d --build
 | Temporal UI | http://localhost:8088 |
 | MinIO Console | http://localhost:9001 (governance / governance123) |
 
-### Option B — Local dev (no Docker needed for the API)
+### Option B — Local terminal dev (API + Admin Web, copy-paste)
 
-```bash
+Terminal 1 (Backend API):
+
+```powershell
 # Start only infra
-cd infra && docker compose up -d postgres redis
+cd .\infra
+docker compose up -d postgres
 
 # Install and run the API
-cd ../apps/governance-api
-pip install -e ".[dev]"
-export GOVERNANCE_DATABASE_URL="sqlite+aiosqlite:///./governance.db"
-PYTHONPATH=src uvicorn governance_api.main:app --reload --port 8000
+cd ..\apps\governance-api
+python -m pip install -e ".[dev]"
+$env:GOVERNANCE_DATABASE_URL="sqlite+aiosqlite:///./governance.db"
+$env:PYTHONPATH="src"
+python -m uvicorn governance_api.main:app --reload --port 8000
 ```
+
+Terminal 2 (Frontend Admin Web):
+
+```powershell
+cd .\apps\admin-web
+npm install
+npm run dev
+```
+
+Open:
+
+- API docs: http://localhost:8000/docs
+- Admin Web: http://127.0.0.1:5173
 
 ### Run tests
 
@@ -300,7 +337,7 @@ apps/
   tool-gateway/        # Tool adapter service (planned)
   workflow-worker/     # Temporal worker (planned)
   audit-ingestor/      # High-throughput audit ingestion (planned)
-  admin-web/           # React admin console (planned)
+  admin-web/           # React admin console
 
 packages/
   sdk-python/          # Python SDK for agents

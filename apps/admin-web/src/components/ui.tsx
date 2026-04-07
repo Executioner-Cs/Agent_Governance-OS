@@ -1,7 +1,6 @@
 import type { ReactNode, ButtonHTMLAttributes } from 'react'
 import clsx from 'clsx'
 
-// ── Card ─────────────────────────────────────────────────────────────────────
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={clsx('rounded-xl border border-[#1e3054] bg-[#0f1829] p-5', className)}>
@@ -10,7 +9,6 @@ export function Card({ children, className }: { children: ReactNode; className?:
   )
 }
 
-// ── StatCard ──────────────────────────────────────────────────────────────────
 export function StatCard({ label, value, sub, color = 'blue' }: { label: string; value: number | string; sub?: string; color?: string }) {
   const colors: Record<string, string> = {
     blue: 'text-blue-400', green: 'text-emerald-400', red: 'text-red-400',
@@ -25,7 +23,6 @@ export function StatCard({ label, value, sub, color = 'blue' }: { label: string;
   )
 }
 
-// ── Badge ─────────────────────────────────────────────────────────────────────
 export function Badge({ children, color = 'blue' }: { children: ReactNode; color?: string }) {
   const c: Record<string, string> = {
     blue: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
@@ -43,7 +40,6 @@ export function Badge({ children, color = 'blue' }: { children: ReactNode; color
   )
 }
 
-// ── StatusBadge ───────────────────────────────────────────────────────────────
 export function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     active: 'green', suspended: 'yellow', terminated: 'red', killed: 'red',
@@ -53,13 +49,11 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge color={map[status] || 'gray'}>{status}</Badge>
 }
 
-// ── RiskBadge ─────────────────────────────────────────────────────────────────
 export function RiskBadge({ tier }: { tier: string }) {
   const map: Record<string, string> = { low: 'green', medium: 'yellow', high: 'orange', critical: 'red' }
   return <Badge color={map[tier] || 'gray'}>{tier}</Badge>
 }
 
-// ── Button ────────────────────────────────────────────────────────────────────
 interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'danger' | 'ghost' | 'outline'
   size?: 'sm' | 'md'
@@ -79,28 +73,24 @@ export function Btn({ children, variant = 'primary', size = 'md', className, ...
   )
 }
 
-// ── Input ─────────────────────────────────────────────────────────────────────
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input className={clsx('w-full rounded-lg border border-[#1e3054] bg-[#080e1a] px-3 py-2 text-sm text-[#e2eaf8] placeholder-[#6b85b0] focus:border-blue-500 focus:outline-none', className)} {...props} />
   )
 }
 
-// ── Textarea ──────────────────────────────────────────────────────────────────
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea className={clsx('w-full rounded-lg border border-[#1e3054] bg-[#080e1a] px-3 py-2 text-sm text-[#e2eaf8] placeholder-[#6b85b0] focus:border-blue-500 focus:outline-none resize-none', className)} {...props} />
   )
 }
 
-// ── Select ────────────────────────────────────────────────────────────────────
 export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select className={clsx('w-full rounded-lg border border-[#1e3054] bg-[#080e1a] px-3 py-2 text-sm text-[#e2eaf8] focus:border-blue-500 focus:outline-none', className)} {...props} />
   )
 }
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   if (!open) return null
   return (
@@ -114,7 +104,6 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-// ── Table ─────────────────────────────────────────────────────────────────────
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className="overflow-x-auto">
@@ -129,7 +118,6 @@ export function Td({ children, className }: { children: ReactNode; className?: s
   return <td className={clsx('border-b border-[#1e3054]/50 px-3 py-2.5 text-sm', className)}>{children}</td>
 }
 
-// ── SectionHeader ─────────────────────────────────────────────────────────────
 export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="mb-5 flex items-center justify-between">
@@ -139,12 +127,10 @@ export function SectionHeader({ title, action }: { title: string; action?: React
   )
 }
 
-// ── Empty ─────────────────────────────────────────────────────────────────────
 export function Empty({ message = 'No data' }: { message?: string }) {
   return <p className="py-8 text-center text-sm text-[#6b85b0]">{message}</p>
 }
 
-// ── Spinner ───────────────────────────────────────────────────────────────────
 export function Spinner() {
   return (
     <div className="flex h-40 items-center justify-center">
@@ -153,7 +139,6 @@ export function Spinner() {
   )
 }
 
-// ── Pill ──────────────────────────────────────────────────────────────────────
 export function DecisionPill({ decision }: { decision: string }) {
   const map: Record<string, string> = {
     allow: 'green', deny: 'red', escalate: 'purple', redact: 'yellow',

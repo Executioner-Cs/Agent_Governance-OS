@@ -40,13 +40,24 @@ export default function Gateway() {
       return
     }
     setLoading(true)
-    const t0 = Date.now()
-    const res = await gatewayApi.toolCall('acme', agentId, toolName, parsed)
-    const elapsed = Date.now() - t0
-    const r = { ...res, elapsed }
-    setResult(r)
-    setHistory(prev => [{ ...r, toolName, agentId }, ...prev.slice(0, 19)])
-    setLoading(false)
+    try {
+      const t0 = Date.now()
+      const res = await gatewayApi.toolCall('acme', agentId, toolName, parsed)
+      const elapsed = Date.now() - t0
+      const r = { ...res, elapsed }
+      setResult(r)
+      setHistory(prev => [{ ...r, toolName, agentId }, ...prev.slice(0, 19)])
+    } catch (error) {
+      const fallback: CallResult = {
+        status: 0,
+        data: { code: 'client_error', detail: error instanceof Error ? error.message : 'Unexpected error' },
+        elapsed: 0,
+      }
+      setResult(fallback)
+      setHistory(prev => [{ ...fallback, toolName, agentId }, ...prev.slice(0, 19)])
+    } finally {
+      setLoading(false)
+    }
   }
 
   const applyPreset = (p: typeof presets[0]) => {

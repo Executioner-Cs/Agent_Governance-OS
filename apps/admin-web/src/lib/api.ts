@@ -1,11 +1,9 @@
 import axios from 'axios'
 
-export const BASE = ''  // proxied via vite dev server
+export const BASE = ''
 export const DEFAULT_TENANT = 'acme'
 
 export const api = axios.create({ baseURL: BASE })
-
-// ── Types ────────────────────────────────────────────────────────────────────
 
 export interface Agent {
   id: string
@@ -132,8 +130,6 @@ export interface MonitoringOverview {
     occurred_at: string
   }[]
 }
-
-// ── API calls ────────────────────────────────────────────────────────────────
 
 const q = (tenant: string) => ({ params: { tenant_id: tenant } })
 

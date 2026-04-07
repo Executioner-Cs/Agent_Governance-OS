@@ -21,9 +21,16 @@ const TooltipStyle = {
 }
 
 export default function Dashboard() {
-  const { data, isLoading } = useMonitoring()
+  const { data, isLoading, isError, error } = useMonitoring()
 
   if (isLoading) return <Spinner />
+  if (isError) {
+    return (
+      <p className="text-center py-20 text-red-300">
+        Failed to load dashboard data: {error instanceof Error ? error.message : 'Unknown error'}
+      </p>
+    )
+  }
   if (!data) return <p className="text-center py-20 text-[#6b85b0]">No data — make sure the API is running at port 8001</p>
 
   return (
