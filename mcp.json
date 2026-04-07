@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "toolbox-postgres": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@toolbox-sdk/server",
+        "--prebuilt=postgres"
+      ],
+      "env": {
+        "POSTGRES_URL": "${env:POSTGRES_URL}"
+      }
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${env:GITHUB_MCP_PAT}"
+      }
+    }
+  }
+}

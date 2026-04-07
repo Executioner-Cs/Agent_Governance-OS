@@ -1,0 +1,17 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Local databases
+*.db
+*.sqlite3
+
+# Packaging artifacts
+*.egg-info/
+
+# Node artifacts
+node_modules/
+dist/
+coverage/
