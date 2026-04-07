@@ -1,0 +1,43 @@
+"""
+OpenFGA authorization model for Agent Governance OS.
+
+Relationships:
+  - tenant member/admin
+  - agent owner (belongs to tenant)
+  - tool owner (belongs to tenant)
+  - approver can resolve escalations
+"""
+
+model
+  schema 1.1
+
+type user
+
+type tenant
+  relations
+    define admin: [user]
+    define member: [user] or admin
+
+type agent
+  relations
+    define tenant: [tenant]
+    define owner: admin from tenant
+    define viewer: member from tenant
+
+type tool
+  relations
+    define tenant: [tenant]
+    define owner: admin from tenant
+    define invoker: [agent]
+
+type policy_bundle
+  relations
+    define tenant: [tenant]
+    define editor: admin from tenant
+    define viewer: member from tenant
+
+type workflow_run
+  relations
+    define owner: [agent]
+    define approver: [user]
+    define viewer: member from tenant of owner

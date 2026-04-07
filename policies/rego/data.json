@@ -1,0 +1,11 @@
+{
+  "sensitive_tools": [
+    "email_send",
+    "sms_send",
+    "crm_update",
+    "payment_process",
+    "file_delete",
+    "user_delete",
+    "database_write"
+  ]
+}
