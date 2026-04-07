@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from governance_api.database import get_db
 from governance_api.schemas.audit import KillSwitchCreate, KillSwitchResponse
 from governance_api.schemas.common import MessageResponse
+from governance_api.services.agent_service import AgentNotFound, AgentService
 from governance_api.services.kill_switch_service import KillSwitchService
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -63,3 +64,32 @@ async def check_blocked(
 ) -> MessageResponse:
     blocked = await svc.is_blocked(tenant_id, agent_id)
     return MessageResponse(message="blocked" if blocked else "allowed")
+
+
+@router.post("/sandbox/{agent_id}/enable", response_model=MessageResponse)
+async def enable_sandbox(
+    tenant_id: str,
+    agent_id: str,
+    reason: str = "manual sandbox",
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    svc = AgentService(db)
+    try:
+        await svc.set_sandbox_mode(tenant_id, agent_id, enabled=True, reason=reason)
+    except AgentNotFound as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    return MessageResponse(message=f"sandbox enabled for {agent_id}")
+
+
+@router.post("/sandbox/{agent_id}/disable", response_model=MessageResponse)
+async def disable_sandbox(
+    tenant_id: str,
+    agent_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    svc = AgentService(db)
+    try:
+        await svc.set_sandbox_mode(tenant_id, agent_id, enabled=False)
+    except AgentNotFound as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    return MessageResponse(message=f"sandbox disabled for {agent_id}")

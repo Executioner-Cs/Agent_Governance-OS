@@ -78,3 +78,21 @@ class AgentService:
         await self.db.flush()
         await self.db.refresh(agent)
         return agent
+
+    async def set_sandbox_mode(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        enabled: bool,
+        reason: str | None = None,
+    ) -> Agent:
+        agent = await self.get(tenant_id, agent_id)
+        metadata = dict(agent.metadata_ or {})
+        metadata["sandbox_mode"] = enabled
+        if reason:
+            metadata["sandbox_reason"] = reason
+        agent.metadata_ = metadata
+        agent.updated_at = datetime.now(timezone.utc)
+        await self.db.flush()
+        await self.db.refresh(agent)
+        return agent

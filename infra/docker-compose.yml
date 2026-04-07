@@ -9,7 +9,6 @@ networks:
 
 volumes:
   postgres_data:
-  redis_data:
   keycloak_data:
   minio_data:
   temporal_data:
@@ -33,25 +32,6 @@ services:
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U governance"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - governance
-
-  # ---------------------------------------------------------------------------
-  # Redis — caching, pub/sub for kill switch propagation
-  # ---------------------------------------------------------------------------
-  redis:
-    image: redis:7-alpine
-    container_name: governance-redis
-    command: redis-server --save 60 1 --loglevel warning
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -195,8 +175,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - governance
     volumes:
@@ -206,3 +184,15 @@ services:
         - action: sync
           path: ../apps/governance-api/src
           target: /app/src
+
+  admin-web:
+    build:
+      context: ../apps/admin-web
+      dockerfile: Dockerfile
+    container_name: governance-admin-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - governance-api
+    networks:
+      - governance
