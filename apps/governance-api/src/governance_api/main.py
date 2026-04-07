@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from governance_api.api.v1.router import api_router
@@ -47,6 +48,11 @@ app.include_router(api_router)
 @app.get("/health", tags=["health"])
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/", include_in_schema=False)
+async def root() -> RedirectResponse:
+    return RedirectResponse(url="/api/v1/monitoring/dashboard")
 
 
 def run() -> None:

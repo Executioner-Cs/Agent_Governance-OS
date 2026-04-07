@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from governance_api.database import get_db
+from governance_api.services.agent_service import AgentNotFound, AgentService
 from governance_api.services.audit_service import AuditService
 from governance_api.services.kill_switch_service import KillSwitchService
 from governance_api.services.policy_service import PolicyService
@@ -54,13 +55,49 @@ async def tool_call(
     kill_svc = KillSwitchService(db)
     policy_svc = PolicyService(db)
     audit_svc = AuditService(db)
+    agent_svc = AgentService(db)
+
+    data_access = _classify_data_access(body.input_data)
+    resource_targets = _extract_resource_targets(body.input_data)
+
+    # Pre-check: sandbox mode blocks non-allowlisted tools.
+    try:
+        agent = await agent_svc.get(tenant_id, agent_id)
+    except AgentNotFound:
+        return JSONResponse(status_code=404, content={"code": "agent_not_found", "detail": "Agent not found"})
+
+    sandbox_mode = bool((agent.metadata_ or {}).get("sandbox_mode"))
+    sandbox_allowed_tools = (agent.metadata_ or {}).get("sandbox_allowed_tools", [])
+    if sandbox_mode and body.tool_name not in sandbox_allowed_tools:
+        await audit_svc.log(
+            tenant_id=tenant_id,
+            event_type="tool_call.blocked.sandbox",
+            event_data={
+                "tool_name": body.tool_name,
+                "agent_id": agent_id,
+                "sandbox_mode": True,
+                "data_access": data_access,
+                "resource_targets": resource_targets,
+            },
+            agent_id=agent_id,
+            workflow_run_id=body.workflow_run_id,
+        )
+        return JSONResponse(
+            status_code=403,
+            content={"code": "agent_sandboxed", "detail": "Tool call blocked while agent is in sandbox mode"},
+        )
 
     # Step 1: Kill switch check
     if await kill_svc.is_blocked(tenant_id, agent_id):
         await audit_svc.log(
             tenant_id=tenant_id,
             event_type="tool_call.blocked.kill_switch",
-            event_data={"tool_name": body.tool_name, "agent_id": agent_id},
+            event_data={
+                "tool_name": body.tool_name,
+                "agent_id": agent_id,
+                "data_access": data_access,
+                "resource_targets": resource_targets,
+            },
             agent_id=agent_id,
             workflow_run_id=body.workflow_run_id,
         )
@@ -83,7 +120,13 @@ async def tool_call(
         await audit_svc.log(
             tenant_id=tenant_id,
             event_type="tool_call.denied",
-            event_data={"tool_name": body.tool_name, "rule": decision.matched_rule_id},
+            event_data={
+                "tool_name": body.tool_name,
+                "rule": decision.matched_rule_id,
+                "decision": "deny",
+                "data_access": data_access,
+                "resource_targets": resource_targets,
+            },
             agent_id=agent_id,
             workflow_run_id=body.workflow_run_id,
         )
@@ -100,7 +143,13 @@ async def tool_call(
         await audit_svc.log(
             tenant_id=tenant_id,
             event_type="tool_call.escalated",
-            event_data={"tool_name": body.tool_name, "rule": decision.matched_rule_id},
+            event_data={
+                "tool_name": body.tool_name,
+                "rule": decision.matched_rule_id,
+                "decision": "escalate",
+                "data_access": data_access,
+                "resource_targets": resource_targets,
+            },
             agent_id=agent_id,
             workflow_run_id=body.workflow_run_id,
         )
@@ -130,6 +179,9 @@ async def tool_call(
             "tool_name": body.tool_name,
             "input_data": body.input_data,
             "decision": decision.action,
+            "data_access": data_access,
+            "resource_targets": resource_targets,
+            "sandbox_mode": sandbox_mode,
         },
         agent_id=agent_id,
         workflow_run_id=body.workflow_run_id,
@@ -148,3 +200,31 @@ def _redact(data: dict) -> dict:
     """Strip common sensitive keys from output (placeholder implementation)."""
     sensitive = {"password", "secret", "token", "api_key", "ssn", "credit_card"}
     return {k: "***REDACTED***" if k.lower() in sensitive else v for k, v in data.items()}
+
+
+def _classify_data_access(input_data: dict) -> list[str]:
+    tags: set[str] = set()
+    lower_keys = {k.lower() for k in input_data.keys()}
+
+    pii_hints = {"email", "phone", "ssn", "national_id", "dob", "address"}
+    finance_hints = {"card", "credit", "bank", "iban", "transaction"}
+    secrets_hints = {"password", "token", "secret", "api_key", "key"}
+
+    if any(any(h in key for h in pii_hints) for key in lower_keys):
+        tags.add("pii")
+    if any(any(h in key for h in finance_hints) for key in lower_keys):
+        tags.add("financial")
+    if any(any(h in key for h in secrets_hints) for key in lower_keys):
+        tags.add("secrets")
+    if not tags:
+        tags.add("operational")
+    return sorted(tags)
+
+
+def _extract_resource_targets(input_data: dict) -> list[str]:
+    keys = {"id", "user_id", "account_id", "path", "url", "resource"}
+    targets = []
+    for key, value in input_data.items():
+        if key.lower() in keys:
+            targets.append(f"{key}:{value}")
+    return targets

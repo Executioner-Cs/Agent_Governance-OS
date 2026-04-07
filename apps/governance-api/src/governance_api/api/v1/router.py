@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from governance_api.api.v1.routes import admin, agents, audit, gateway, policies, tools, workflows
+from governance_api.api.v1.routes import admin, agents, audit, gateway, monitoring, policies, tools, workflows
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -13,3 +13,4 @@ api_router.include_router(workflows.router)
 api_router.include_router(audit.router)
 api_router.include_router(admin.router)
 api_router.include_router(gateway.router)
+api_router.include_router(monitoring.router)
