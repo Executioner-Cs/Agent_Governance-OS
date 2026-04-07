@@ -1,0 +1,2 @@
+[console_scripts]
+governance-api = governance_api.main:run

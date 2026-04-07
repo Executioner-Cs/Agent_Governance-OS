@@ -1,0 +1,208 @@
+version: "3.9"
+
+# Agent Governance OS — local development infrastructure
+# Run: docker compose up -d
+
+networks:
+  governance:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  keycloak_data:
+  minio_data:
+  temporal_data:
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — primary data store
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: governance-postgres
+    environment:
+      POSTGRES_USER: governance
+      POSTGRES_PASSWORD: governance
+      POSTGRES_DB: governance
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U governance"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # Redis — caching, pub/sub for kill switch propagation
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: governance-redis
+    command: redis-server --save 60 1 --loglevel warning
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # Keycloak — identity provider (OIDC / JWT)
+  # ---------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: governance-keycloak
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/governance
+      KC_DB_USERNAME: governance
+      KC_DB_PASSWORD: governance
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # OpenFGA — relationship-based authorization
+  # ---------------------------------------------------------------------------
+  openfga:
+    image: openfga/openfga:latest
+    container_name: governance-openfga
+    command: run
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://governance:governance@postgres:5432/governance?sslmode=disable
+    ports:
+      - "8081:8080"
+      - "8082:8081"   # gRPC
+      - "3000:3000"   # playground
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # OPA — Open Policy Agent (Rego policies)
+  # ---------------------------------------------------------------------------
+  opa:
+    image: openpolicyagent/opa:latest
+    container_name: governance-opa
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-format=json
+      - /policies
+    ports:
+      - "8181:8181"
+    volumes:
+      - ../policies/rego:/policies:ro
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # Temporal — workflow orchestration
+  # ---------------------------------------------------------------------------
+  temporal:
+    image: temporalio/auto-setup:1.24
+    container_name: governance-temporal
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: governance
+      POSTGRES_PWD: governance
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - governance
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: governance-temporal-ui
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "8088:8080"
+    depends_on:
+      - temporal
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # MinIO — object storage for audit payloads
+  # ---------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: governance-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: governance
+      MINIO_ROOT_PASSWORD: governance123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - governance
+
+  # ---------------------------------------------------------------------------
+  # Governance API — main application
+  # ---------------------------------------------------------------------------
+  governance-api:
+    build:
+      context: ../apps/governance-api
+      dockerfile: Dockerfile
+    container_name: governance-api
+    environment:
+      GOVERNANCE_DATABASE_URL: postgresql+asyncpg://governance:governance@postgres:5432/governance
+      GOVERNANCE_KEYCLOAK_URL: http://keycloak:8080
+      GOVERNANCE_OPENFGA_URL: http://openfga:8080
+      GOVERNANCE_OPA_URL: http://opa:8181
+      GOVERNANCE_TEMPORAL_HOST: temporal:7233
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - governance
+    volumes:
+      - ../apps/governance-api/src:/app/src:ro
+    develop:
+      watch:
+        - action: sync
+          path: ../apps/governance-api/src
+          target: /app/src
