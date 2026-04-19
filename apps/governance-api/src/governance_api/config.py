@@ -41,5 +41,8 @@ class Settings(BaseSettings):
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "admin"
 
+    # Disable JWT enforcement — set True in dev/test environments
+    auth_disabled: bool = False
+
 
 settings = Settings()

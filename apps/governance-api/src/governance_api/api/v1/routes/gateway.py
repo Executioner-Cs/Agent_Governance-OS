@@ -5,11 +5,12 @@ Flow per CLAUDE.md:
         -> Tool -> Result Scan -> Trace/Audit
 """
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from governance_api.core.auth import CurrentUser, get_current_user
 from governance_api.database import get_db
 from governance_api.services.agent_service import AgentNotFound, AgentService
 from governance_api.services.audit_service import AuditService
@@ -40,9 +41,9 @@ class ToolCallResponse(BaseModel):
 
 @router.post("/tool-call", response_model=ToolCallResponse)
 async def tool_call(
-    request: Request,
     body: ToolCallRequest,
     db: AsyncSession = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
 ) -> ToolCallResponse | JSONResponse:
     """
     Process a tool call request through the full governance pipeline:
@@ -53,7 +54,7 @@ async def tool_call(
     4. Result scan (stub)
     5. Audit log
     """
-    tenant_id = request.headers.get("X-Tenant-ID", "")
+    tenant_id = user.tenant_id
     agent_id = body.agent_id
 
     kill_svc = KillSwitchService(db)

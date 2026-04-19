@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from governance_api.core.auth import CurrentUser, get_current_user
 from governance_api.database import get_db
 from governance_api.schemas.monitoring import MonitoringOverviewResponse
 from governance_api.services.monitoring_service import MonitoringService
@@ -15,11 +16,11 @@ def get_service(db: AsyncSession = Depends(get_db)) -> MonitoringService:
 
 @router.get("/overview", response_model=MonitoringOverviewResponse)
 async def overview(
-    tenant_id: str,
     window_hours: int = 24,
     svc: MonitoringService = Depends(get_service),
+    user: CurrentUser = Depends(get_current_user),
 ) -> MonitoringOverviewResponse:
-    return await svc.overview(tenant_id=tenant_id, window_hours=window_hours)
+    return await svc.overview(tenant_id=user.tenant_id, window_hours=window_hours)
 
 
 @router.get("/dashboard", response_class=HTMLResponse)

@@ -5,6 +5,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from governance_api.core.auth import CurrentUser, get_current_user
 from governance_api.database import Base, get_db
 from governance_api.main import app
 
@@ -37,7 +38,11 @@ async def client(db_session: AsyncSession):
     async def override_get_db():
         yield db_session
 
+    def override_get_current_user() -> CurrentUser:
+        return CurrentUser(user_id="test-user", tenant_id="t1", roles=["admin"])
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
