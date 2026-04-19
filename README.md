@@ -1,6 +1,6 @@
 # Agent Governance OS
 
-A control plane for enterprise agents: permissions, scoped tool access, policy enforcement, human approvals, traceability, audit logs, and a real kill switch.
+A control plane for enterprise AI agents: identity, permissions, scoped tool access, policy enforcement, human approvals, traceability, audit logs, and a real kill switch.
 
 Most teams can build an agent demo. Very few can answer:
 
@@ -8,7 +8,7 @@ Most teams can build an agent demo. Very few can answer:
 - What tools can they access?
 - Who approved that action?
 - What exactly happened during a bad run?
-- Can we stop an agent in-flight right now?
+- Can we stop an agent right now?
 
 This project exists to answer those questions without hand-wavy nonsense.
 
@@ -18,113 +18,131 @@ This project exists to answer those questions without hand-wavy nonsense.
 
 **Agent Governance OS** sits between agents and the tools/data they want to use.
 
-It provides:
+```
+Agent → SDK → Governance Check → Tool Gateway → Policy Check → Tool → Result Scan → Trace/Audit
+```
 
-- **Agent Registry** — inventory of all agents
-- **Identity & Access Control** — who/what can do what
-- **Policy Enforcement** — allow, deny, escalate, redact
-- **Tool Gateway** — no direct tool access from agents
-- **Workflow Control** — pause, resume, approval gates, cancel
-- **Traceability** — end-to-end runtime traces
-- **Audit Logs** — immutable, searchable evidence trail
-- **Kill Switch** — stop active workflows and block future actions
-- **Multi-tenancy** — per-customer isolation
-- **Admin Console** — one place to govern everything
+Agents never call external tools directly. Every meaningful action flows through the governance layer.
 
 ---
 
-## Core idea
+## Roadmap
 
-Agents should **never** call external tools directly.
+### Phase 1 — Foundation ✅
+- [x] Repo structure
+- [x] Infra (Docker Compose: Postgres, Keycloak, OpenFGA, OPA, Temporal, MinIO)
+- [x] FastAPI skeleton with all core routes
+- [x] Database models (Agent, Tool, Policy, Workflow, Audit, KillSwitch, Tenant)
+- [x] Agent + Tool CRUD with full test coverage
 
-Every meaningful action should look like this:
+### Phase 2 — Identity & Auth ✅
+- [x] Keycloak realm config (roles: admin, security, auditor, approver, viewer)
+- [x] JWT enforcement on all API routes via `get_current_user` dependency
+- [x] `tenant_id` derived from JWT claims (not query params)
+- [x] `GOVERNANCE_AUTH_DISABLED=true` dev mode with `X-Tenant-ID` header passthrough
+- [x] Kill switch — activate/deactivate, suspend agents, kill workflows, audit + incident
+- [x] Tool gateway — kill switch → policy → audit pipeline (stub execution)
+- [x] Python SDK (`GovernanceClient`) for agent integrations
 
-```text
-Agent -> SDK -> Governance Check -> Tool Gateway -> Policy Check -> Tool -> Result Scan -> Trace/Audit
-```
+### Phase 3 — Policy & Authorization (in progress)
+- [ ] OpenFGA: wire relationship checks into routes (model defined at `infra/openfga/model.fga`)
+- [ ] OPA: replace in-process policy evaluator with real OPA HTTP calls (`policies/rego/tool_call.rego`)
+- [ ] Hash-chained audit log (SHA-256 integrity chain on `AuditEvent`)
+
+### Phase 4 — Runtime & Workflow
+- [ ] Temporal worker: replace DB state machine with real Temporal workflows
+- [ ] Approval notifications (email / webhook when escalation fires)
+- [ ] Tool adapters: real tool execution in gateway (replace stub)
+- [ ] Result scanning: enforce redaction rules on tool output
+
+### Phase 5 — Observability
+- [ ] OpenTelemetry instrumentation on all gateway steps
+- [ ] Langfuse trace integration
+- [ ] MinIO payload archival for audit events
+
+### Phase 6 — Hardening
+- [ ] TypeScript SDK
+- [ ] Alembic migrations
+- [ ] Redis-backed kill switch propagation (low-latency broadcast)
+- [ ] Rate limiting, circuit breaker on tool adapters
 
 ---
 
 ## Running the project
 
-### Option A — One command (Docker full stack, PowerShell)
+### Option A — Full Docker stack
+
+```bash
+cd infra
+docker compose up -d --build
+```
+
+**Or via PowerShell:**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action up
 ```
 
-Useful commands:
-
-```powershell
-# Show status
-powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action status
-
-# Tail logs
-powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action logs
-
-# Stop everything
-powershell -ExecutionPolicy Bypass -File .\run-full-stack.ps1 -Action down
-```
-
-You can also run Compose directly:
-
-```powershell
-cd .\infra
-docker compose up -d --build
-```
-
 | Service | URL |
 |---|---|
-| Admin Web | http://127.0.0.1:5173 |
+| Admin Web | http://localhost:5173 |
 | Governance API | http://localhost:8000 |
-| Swagger UI (interactive docs) | http://localhost:8000/docs |
-| Redoc | http://localhost:8000/redoc |
+| API Docs (Swagger) | http://localhost:8000/docs |
 | Keycloak | http://localhost:8080 (admin / admin) |
 | Temporal UI | http://localhost:8088 |
 | MinIO Console | http://localhost:9001 (governance / governance123) |
 
-### Option B — Local terminal dev (API + Admin Web, copy-paste)
+---
 
-Terminal 1 (Backend API):
+### Option B — Local terminal dev (no Docker for API)
 
-```powershell
-# Start only infra
-cd .\infra
-docker compose up -d postgres
+**Terminal 1 — Backend:**
 
-# Install and run the API
-cd ..\apps\governance-api
-python -m pip install -e ".[dev]"
-$env:GOVERNANCE_DATABASE_URL="sqlite+aiosqlite:///./governance.db"
-$env:PYTHONPATH="src"
-python -m uvicorn governance_api.main:app --reload --port 8000
+```bash
+cd apps/governance-api
+pip install -e ".[dev]"
+
+export GOVERNANCE_DATABASE_URL="sqlite+aiosqlite:///./governance.db"
+export GOVERNANCE_AUTH_DISABLED=true
+export PYTHONPATH=src
+
+uvicorn governance_api.main:app --reload --port 8000
 ```
 
-Terminal 2 (Frontend Admin Web):
+**Terminal 2 — Frontend:**
 
-```powershell
-cd .\apps\admin-web
+```bash
+cd apps/admin-web
 npm install
 npm run dev
 ```
 
-Open:
-
 - API docs: http://localhost:8000/docs
-- Admin Web: http://127.0.0.1:5173
+- Admin Web: http://localhost:5173
+
+> **Auth in dev mode:** With `GOVERNANCE_AUTH_DISABLED=true`, pass `-H "X-Tenant-ID: <your-tenant>"` on every request. The API accepts any value — no JWT required.
+
+---
 
 ### Run tests
 
 ```bash
+# Backend
 cd apps/governance-api
 PYTHONPATH=src python -m pytest tests/ -v
+
+# Frontend
+cd apps/admin-web
+npm run test:run
 ```
 
 ---
 
-## Interacting with the app
+## Interacting with the API
 
-All examples below use `curl`. You can also use the Swagger UI at **http://localhost:8000/docs**.
+All examples assume **dev mode** (`GOVERNANCE_AUTH_DISABLED=true`). Replace `X-Tenant-ID: acme` with your tenant name.
+
+In production with Keycloak, replace `-H "X-Tenant-ID: acme"` with `-H "Authorization: Bearer <token>"`.
 
 ### 1. Health check
 
@@ -135,24 +153,26 @@ curl http://localhost:8000/health
 ### 2. Register an agent
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/agents?tenant_id=acme" \
+curl -s -X POST http://localhost:8000/api/v1/agents \
   -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
   -d '{
     "name": "Research Agent",
     "description": "Searches the web and summarises results",
     "model_provider": "anthropic",
-    "model_name": "claude-opus-4-6",
+    "model_name": "claude-sonnet-4-6",
     "risk_tier": "low"
   }' | jq .
 ```
 
-Copy the returned `id` — you will use it as `AGENT_ID` below.
+Copy the returned `id` — use it as `AGENT_ID` below.
 
 ### 3. Register a tool
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/tools?tenant_id=acme" \
+curl -s -X POST http://localhost:8000/api/v1/tools \
   -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
   -d '{
     "name": "web_search",
     "description": "Search the web",
@@ -163,136 +183,86 @@ curl -s -X POST "http://localhost:8000/api/v1/tools?tenant_id=acme" \
 ### 4. Bind the tool to the agent
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/tools/bindings?tenant_id=acme" \
+curl -s -X POST http://localhost:8000/api/v1/tools/bindings \
   -H "Content-Type: application/json" \
-  -d '{
-    "agent_id": "<AGENT_ID>",
-    "tool_id": "<TOOL_ID>"
-  }' | jq .
+  -H "X-Tenant-ID: acme" \
+  -d '{"agent_id": "<AGENT_ID>", "tool_id": "<TOOL_ID>"}' | jq .
 ```
 
 ### 5. Create a policy — deny a sensitive tool
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/policies?tenant_id=acme" \
+curl -s -X POST http://localhost:8000/api/v1/policies \
   -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
   -d '{
     "name": "block-email",
-    "description": "Prevent agents from sending email without approval",
-    "rules": [
-      {
-        "id": "no-email",
-        "conditions": {"tool_name": {"eq": "email_send"}},
-        "action": "deny",
-        "priority": 10
-      }
-    ]
+    "rules": [{
+      "id": "no-email",
+      "conditions": {"tool_name": {"eq": "email_send"}},
+      "action": "deny",
+      "priority": 10
+    }]
   }' | jq .
 ```
 
 ### 6. Call a tool through the governance gateway
 
-This is the core flow. The agent never calls tools directly — every call goes through here.
-
 ```bash
 # Allowed call
-curl -s -X POST "http://localhost:8000/api/v1/gateway/tool-call" \
+curl -s -X POST http://localhost:8000/api/v1/gateway/tool-call \
   -H "Content-Type: application/json" \
   -H "X-Tenant-ID: acme" \
-  -d '{
-    "tool_name": "web_search",
-    "input_data": {"query": "latest AI news"},
-    "agent_id": "<AGENT_ID>"
-  }' | jq .
+  -d '{"tool_name": "web_search", "input_data": {"query": "AI news"}, "agent_id": "<AGENT_ID>"}' | jq .
 ```
 
 ```bash
 # Denied by policy
-curl -s -X POST "http://localhost:8000/api/v1/gateway/tool-call" \
+curl -s -X POST http://localhost:8000/api/v1/gateway/tool-call \
   -H "Content-Type: application/json" \
   -H "X-Tenant-ID: acme" \
-  -d '{
-    "tool_name": "email_send",
-    "input_data": {"to": "user@example.com", "body": "Hello"},
-    "agent_id": "<AGENT_ID>"
-  }' | jq .
-# Returns 403 {"code": "policy_denied", ...}
+  -d '{"tool_name": "email_send", "input_data": {}, "agent_id": "<AGENT_ID>"}' | jq .
+# → 403 {"code": "policy_denied", ...}
 ```
 
-### 7. Create a workflow run
+### 7. Activate the kill switch
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/workflows?tenant_id=acme" \
+# Kill a single agent — immediately suspends it and kills all active workflow runs
+curl -s -X POST http://localhost:8000/api/v1/admin/kill-switches \
   -H "Content-Type: application/json" \
-  -d '{
-    "agent_id": "<AGENT_ID>",
-    "trigger": {"user_message": "Summarise the latest AI research"}
-  }' | jq .
-```
+  -H "X-Tenant-ID: acme" \
+  -d '{"scope": "agent", "target_id": "<AGENT_ID>", "reason": "Suspicious activity"}' | jq .
 
-Then start it:
-
-```bash
-curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/start?tenant_id=acme" | jq .
-```
-
-Pause, resume, or cancel:
-
-```bash
-curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/pause?tenant_id=acme" | jq .
-curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/resume?tenant_id=acme" | jq .
-curl -s -X POST "http://localhost:8000/api/v1/workflows/<RUN_ID>/cancel?tenant_id=acme" | jq .
-```
-
-### 8. Activate the kill switch
-
-Immediately suspends the agent, kills all active workflow runs, and creates an audit incident.
-
-```bash
-# Kill a single agent
-curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches?tenant_id=acme" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "scope": "agent",
-    "target_id": "<AGENT_ID>",
-    "reason": "Suspicious activity detected"
-  }' | jq .
-```
-
-```bash
 # Kill everything in a tenant
-curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches?tenant_id=acme" \
+curl -s -X POST http://localhost:8000/api/v1/admin/kill-switches \
   -H "Content-Type: application/json" \
+  -H "X-Tenant-ID: acme" \
   -d '{"scope": "tenant", "reason": "Security incident"}' | jq .
 ```
 
-After activating, any tool call from that agent returns `403 kill_switch_active`.
-
-Deactivate when safe:
+Any tool call from the agent now returns `403 kill_switch_active`.
 
 ```bash
-curl -s -X POST "http://localhost:8000/api/v1/admin/kill-switches/<SWITCH_ID>/deactivate?tenant_id=acme" | jq .
+# Deactivate when safe
+curl -s -X POST http://localhost:8000/api/v1/admin/kill-switches/<SWITCH_ID>/deactivate \
+  -H "X-Tenant-ID: acme" | jq .
 ```
 
-### 9. Query the audit log
+### 8. Query the audit log
 
 ```bash
-# All events for a tenant
-curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme" | jq .
+curl -s "http://localhost:8000/api/v1/audit/events" \
+  -H "X-Tenant-ID: acme" | jq .
 
-# Events for a specific agent
-curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme&agent_id=<AGENT_ID>" | jq .
+curl -s "http://localhost:8000/api/v1/audit/events?event_type=tool_call.denied" \
+  -H "X-Tenant-ID: acme" | jq .
 
-# Only tool_call.denied events
-curl -s "http://localhost:8000/api/v1/audit/events?tenant_id=acme&event_type=tool_call.denied" | jq .
-
-# Incidents (kill switch activations, policy violations)
-curl -s "http://localhost:8000/api/v1/audit/incidents?tenant_id=acme" | jq .
+curl -s "http://localhost:8000/api/v1/audit/incidents" \
+  -H "X-Tenant-ID: acme" | jq .
 ```
 
-### 10. Use the Python SDK
-
-Install the SDK:
+### 9. Use the Python SDK
 
 ```bash
 pip install -e packages/sdk-python
@@ -305,24 +275,19 @@ from governance_sdk import GovernanceClient, PolicyDeniedError, KillSwitchActive
 async def main():
     async with GovernanceClient(
         base_url="http://localhost:8000",
-        api_key="<service-identity-key>",
+        api_key="dev-key",
         tenant_id="acme",
         agent_id="<AGENT_ID>",
     ) as client:
-        # Check governance API is up
         print("Reachable:", await client.ping())
 
-        # Call a tool — routes through the full governance pipeline
         try:
-            result = await client.call_tool(
-                "web_search",
-                {"query": "latest AI research"}
-            )
+            result = await client.call_tool("web_search", {"query": "latest AI research"})
             print("Result:", result)
         except PolicyDeniedError as e:
             print("Blocked by policy:", e)
-        except KillSwitchActiveError as e:
-            print("Kill switch active:", e)
+        except KillSwitchActiveError:
+            print("Kill switch is active")
 
 asyncio.run(main())
 ```
@@ -331,29 +296,23 @@ asyncio.run(main())
 
 ## Repo structure
 
-```text
+```
 apps/
-  governance-api/      # FastAPI service — core governance logic
-  tool-gateway/        # Tool adapter service (planned)
-  workflow-worker/     # Temporal worker (planned)
-  audit-ingestor/      # High-throughput audit ingestion (planned)
-  admin-web/           # React admin console
+  governance-api/      FastAPI service — all governance logic
+  admin-web/           React admin console
 
 packages/
-  sdk-python/          # Python SDK for agents
-  sdk-typescript/      # TypeScript SDK (planned)
+  sdk-python/          Python SDK for agents
 
 infra/
-  docker-compose.yml   # Full local stack
-  keycloak/            # Identity provider config
-  openfga/             # Authorization model
-  opa/                 # Policy server
-  postgres/            # DB init
+  docker-compose.yml   Full local stack
+  keycloak/            Realm + role config
+  openfga/             Authorization model (schema 1.1)
+  opa/                 Policy server config
+  postgres/            DB init scripts
 
 policies/
-  rego/                # OPA Rego policies for tool call decisions
-
-docs/
+  rego/                OPA Rego policies for tool call decisions
 ```
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full system design.

@@ -17,7 +17,8 @@ It sits between agents and the tools/data they want to access, and enforces:
 - audit logging
 - kill switch controls
 
-This repository is currently in the **planning / MVP scaffolding stage**.  
+This repository is in **active development**. Phase 1 (foundation) and Phase 2 (identity/auth) are complete. Phase 3 (OpenFGA + OPA integration) is next.
+
 Do not assume existing implementations unless they are actually present in the codebase.
 
 ---
@@ -360,19 +361,38 @@ All adapters must:
 
 ## MVP Priorities
 
-1. repo structure
-2. infra setup
-3. API skeleton
-4. DB models
-5. agent/tool CRUD
-6. auth (Keycloak)
-7. OpenFGA
-8. OPA
-9. tool gateway
-10. workflow engine
-11. approvals
-12. tracing
-13. kill switch
+### Phase 1 — Foundation ✅
+1. ✅ repo structure
+2. ✅ infra setup (docker-compose: postgres, keycloak, openfga, opa, temporal, minio)
+3. ✅ API skeleton (FastAPI, all routes)
+4. ✅ DB models (all core entities)
+5. ✅ agent/tool CRUD (with tests)
+
+### Phase 2 — Identity & Auth ✅
+6. ✅ auth (Keycloak) — JWT enforcement via `get_current_user`, `GOVERNANCE_AUTH_DISABLED` dev mode, `X-Tenant-ID` header passthrough
+7. ✅ kill switch — full activate/deactivate/propagate/audit/incident pipeline
+8. ✅ tool gateway — kill switch → policy → audit pipeline (stub tool execution)
+9. ✅ Python SDK (`GovernanceClient`)
+
+### Phase 3 — Policy & Authorization (next)
+10. 🔲 OpenFGA — wire relationship checks (`infra/openfga/model.fga` exists)
+11. 🔲 OPA — replace in-process evaluator with real OPA HTTP calls (`policies/rego/tool_call.rego` exists)
+12. 🔲 hash-chained audit log
+
+### Phase 4 — Runtime
+13. 🔲 workflow engine (Temporal SDK integration)
+14. 🔲 approvals (notifications + routing)
+15. 🔲 tool adapters (real execution, replace stub)
+16. 🔲 result scanning / redaction
+
+### Phase 5 — Observability
+17. 🔲 tracing (OpenTelemetry + Langfuse)
+18. 🔲 MinIO audit payload archival
+
+### Phase 6 — Hardening
+19. 🔲 TypeScript SDK
+20. 🔲 Alembic migrations
+21. 🔲 Redis kill-switch propagation
 
 ---
 

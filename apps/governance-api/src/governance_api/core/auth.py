@@ -2,6 +2,9 @@
 
 When settings.auth_disabled is True (dev / test mode) a synthetic admin user
 is returned so every route works without a running Keycloak instance.
+In that mode, the X-Tenant-ID request header sets the tenant (defaults to
+settings.bootstrap_admin_username so the SDK and curl examples work out of
+the box with -H "X-Tenant-ID: <tenant>").
 
 Production flow:
   Authorization: Bearer <keycloak-issued-jwt>
@@ -15,7 +18,7 @@ import logging
 from dataclasses import dataclass, field
 
 import httpx
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from governance_api.config import settings
@@ -57,13 +60,17 @@ async def _fetch_jwks() -> dict:
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-ID"),
 ) -> CurrentUser:
     """FastAPI dependency — resolves the caller identity from a Bearer JWT."""
 
     if settings.auth_disabled:
+        # In dev mode accept X-Tenant-ID header so curl examples and the SDK
+        # work without a real Keycloak token.
+        tenant_id = x_tenant_id or settings.bootstrap_admin_username
         return CurrentUser(
             user_id=settings.bootstrap_admin_username,
-            tenant_id="dev",
+            tenant_id=tenant_id,
             roles=["admin"],
         )
 
